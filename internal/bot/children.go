@@ -73,7 +73,7 @@ func (b *Bot) startChild(ctx context.Context, user store.User) error {
 	if err := b.store.SaveSession(ctx, user.TgID, store.Session{State: stateChildFirst, Data: map[string]string{}}); err != nil {
 		return err
 	}
-	b.send(user.TgID, b.tx("children.ask_first"), b.cancelKeyboard())
+	b.send(user.TgID, b.tx("children.ask_first"), tgbotapi.NewRemoveKeyboard(true))
 	return nil
 }
 

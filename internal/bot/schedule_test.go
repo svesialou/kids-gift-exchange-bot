@@ -20,18 +20,20 @@ import (
 
 // fakeTelegram answers every Bot API call with success and remembers sent texts per chat.
 type fakeTelegram struct {
-	mu   sync.Mutex
-	sent map[string][]string
+	mu      sync.Mutex
+	sent    map[string][]string
+	markups map[string][]string
 }
 
 func newFakeTelegram(t *testing.T) (*tgbotapi.BotAPI, *fakeTelegram) {
 	t.Helper()
-	ft := &fakeTelegram{sent: map[string][]string{}}
+	ft := &fakeTelegram{sent: map[string][]string{}, markups: map[string][]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if strings.HasSuffix(r.URL.Path, "/sendMessage") {
 			ft.mu.Lock()
 			ft.sent[r.Form.Get("chat_id")] = append(ft.sent[r.Form.Get("chat_id")], r.Form.Get("text"))
+			ft.markups[r.Form.Get("chat_id")] = append(ft.markups[r.Form.Get("chat_id")], r.Form.Get("reply_markup"))
 			ft.mu.Unlock()
 		}
 		result := json.RawMessage(`{"message_id":1,"date":0,"chat":{"id":1,"type":"private"}}`)
@@ -52,6 +54,14 @@ func (f *fakeTelegram) textsTo(chatID string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return strings.Join(f.sent[chatID], "\n---\n")
+}
+
+func (f *fakeTelegram) markupsTo(chatID string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.markups[chatID]))
+	copy(out, f.markups[chatID])
+	return out
 }
 
 func TestScheduleDrivesExchange(t *testing.T) {

@@ -60,7 +60,7 @@ func (b *Bot) startRegistration(ctx context.Context, tgID int64, edit bool) erro
 	if err := b.store.SaveSession(ctx, tgID, store.Session{State: stateRegFirst, Data: data}); err != nil {
 		return err
 	}
-	b.send(tgID, b.tx("reg.ask_first"), b.cancelKeyboard())
+	b.send(tgID, b.tx("reg.ask_first"), tgbotapi.NewRemoveKeyboard(true))
 	return nil
 }
 
@@ -87,7 +87,6 @@ func (b *Bot) handleRegistrationStep(ctx context.Context, msg *tgbotapi.Message,
 		sess.State = stateRegPhone
 		kb := tgbotapi.NewReplyKeyboard(
 			tgbotapi.NewKeyboardButtonRow(tgbotapi.NewKeyboardButtonContact(b.label("btn.share_phone"))),
-			tgbotapi.NewKeyboardButtonRow(tgbotapi.NewKeyboardButton(b.label("btn.cancel"))),
 		)
 		kb.ResizeKeyboard = true
 		b.send(tgID, b.tx("reg.ask_phone"), kb)
@@ -107,7 +106,7 @@ func (b *Bot) handleRegistrationStep(ctx context.Context, msg *tgbotapi.Message,
 		}
 		sess.Data["phone"] = phone
 		sess.State = stateRegPVZ
-		b.send(tgID, b.tx("reg.ask_pvz"), b.cancelKeyboard())
+		b.send(tgID, b.tx("reg.ask_pvz"), tgbotapi.NewRemoveKeyboard(true))
 
 	case stateRegPVZ:
 		if err := validateParentContact(sess.Data["phone"], text); err != nil {
@@ -122,7 +121,7 @@ func (b *Bot) handleRegistrationStep(ctx context.Context, msg *tgbotapi.Message,
 			// The user becomes a participant: reuse the add-participant flow with the
 			// registration names already filled in.
 			sess.State = stateChildAge
-			b.send(tgID, b.tx("children.ask_age"), b.cancelKeyboard())
+			b.send(tgID, b.tx("children.ask_age"), tgbotapi.NewRemoveKeyboard(true))
 		case b.label("btn.self_no"):
 			if err := b.store.SaveSession(ctx, tgID, store.Session{}); err != nil {
 				return err

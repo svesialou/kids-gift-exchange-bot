@@ -130,6 +130,16 @@ func (b *Bot) handleMessage(ctx context.Context, msg *tgbotapi.Message) error {
 	}
 
 	text := strings.TrimSpace(msg.Text)
+
+	sess, err := b.store.Session(ctx, tgID)
+	if err != nil {
+		return err
+	}
+	if sess.State != "" {
+		// While a step is active the typed text is flow input: matching the cancel
+		// word or menu buttons here destroyed in-progress data on accidental taps.
+		return b.handleState(ctx, msg, sess)
+	}
 	if text == b.label("btn.cancel") {
 		return b.cancel(ctx, tgID)
 	}
@@ -138,14 +148,6 @@ func (b *Bot) handleMessage(ctx context.Context, msg *tgbotapi.Message) error {
 			return err
 		}
 		return b.handleMenuButton(ctx, tgID, key)
-	}
-
-	sess, err := b.store.Session(ctx, tgID)
-	if err != nil {
-		return err
-	}
-	if sess.State != "" {
-		return b.handleState(ctx, msg, sess)
 	}
 	return b.showMenu(ctx, tgID, b.tx("common.choose_menu"))
 }
@@ -263,13 +265,7 @@ func (b *Bot) stepKeyboard(buttons ...string) tgbotapi.ReplyKeyboardMarkup {
 	for _, t := range buttons {
 		row = append(row, tgbotapi.NewKeyboardButton(t))
 	}
-	kb := tgbotapi.NewReplyKeyboard(row, tgbotapi.NewKeyboardButtonRow(tgbotapi.NewKeyboardButton(b.label("btn.cancel"))))
-	kb.ResizeKeyboard = true
-	return kb
-}
-
-func (b *Bot) cancelKeyboard() tgbotapi.ReplyKeyboardMarkup {
-	kb := tgbotapi.NewReplyKeyboard(tgbotapi.NewKeyboardButtonRow(tgbotapi.NewKeyboardButton(b.label("btn.cancel"))))
+	kb := tgbotapi.NewReplyKeyboard(row)
 	kb.ResizeKeyboard = true
 	return kb
 }

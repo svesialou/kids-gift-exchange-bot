@@ -217,7 +217,7 @@ func (b *Bot) startCode(ctx context.Context, user store.User, id int64) error {
 	if err := b.store.SaveSession(ctx, user.TgID, sess); err != nil {
 		return err
 	}
-	b.send(user.TgID, b.tx("give.ask_code", "child", a.ChildFirstName), b.cancelKeyboard())
+	b.send(user.TgID, b.tx("give.ask_code", "child", a.ChildFirstName), tgbotapi.NewRemoveKeyboard(true))
 	return nil
 }
 

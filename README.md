@@ -28,6 +28,8 @@ The scheduler checks assignments every `SCHEDULER_INTERVAL`. Every kind of remin
 | Code expires today | recipient | valid code, after `EVENING_HOUR` |
 | Parcel is stuck | admins | arrived more than `STUCK_AFTER` ago |
 
+While registration is open the scheduler also nudges non-participants, once per local day in the same quiet hours: users who joined the bot before the exchange opened get the invite link, and users who registered this round but added no participants are asked to fill in «Участники». During the last week before registration closes both texts end with a deadline note («осталось N дней»).
+
 ## Exchanges and schedule
 
 Organizers create every exchange by hand in the panel and fill all of its fields: title, the minimum gift budget in BYN, registration start and end (date and time), the date gifts must be sent by, and the end date. Nothing is created automatically and there are no default values.

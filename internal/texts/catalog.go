@@ -180,6 +180,9 @@ var Catalog = []Def{
 	{Key: "remind.code_expired", Group: groupRemind, Title: "Дарителю: вчерашний код сгорел", Default: "Вчерашний код для посылки **{child}** не использовали, посылка всё ещё в ПВЗ. Когда получатель снова попросит, пришли новый код.", Vars: []string{"child"}},
 	{Key: "remind.pickup", Group: groupRemind, Title: "Получателю: посылка ждёт", Default: "📦 Посылка для **{child}** ждёт в ПВЗ:\n{pvz}\n\nКогда соберёшься забирать, нажми «Иду забирать», и даритель пришлёт код на сегодня.", Vars: []string{"child", "pvz"}},
 	{Key: "remind.code_today", Group: groupRemind, Title: "Получателю: код до конца дня", Default: "⏳ Код для посылки **{child}** действует только до конца дня. Не успеваешь? Завтра нажми «Иду забирать», и даритель пришлёт новый.", Vars: []string{"child"}},
+	{Key: "remind.reg_invite", Group: groupRemind, Title: "Напоминание: зарегистрируйся", Default: "🎁 {name}, идёт регистрация на «{title}»! Если твоя семья ещё не с нами — присоединяйся по ссылке: {invite_link}", Vars: []string{"name", "title", "invite_link"}},
+	{Key: "remind.reg_participants", Group: groupRemind, Title: "Напоминание: добавь участников", Default: "👥 {name}, ты зарегистрировался на «{title}», но пока не добавил участников. Открой «Участники» в меню и добавь детей и взрослых, чтобы ваша семья участвовала.", Vars: []string{"name", "title"}},
+	{Key: "remind.reg_deadline", Group: groupRemind, Title: "Напоминание: регистрация скоро закроется", Default: "⏳ Регистрация скоро закроется: осталось {days_left} (до {deadline}).", Vars: []string{"days_left", "deadline"}},
 
 	// Organizer messages.
 	{Key: "org.message", Group: groupOrg, Title: "Личное сообщение", Default: "✉️ **Сообщение от организаторов**\n\n{text}", Vars: []string{"text"}},

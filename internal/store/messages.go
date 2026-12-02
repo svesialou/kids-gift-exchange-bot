@@ -25,6 +25,17 @@ func (s *Store) RecordSentMessage(ctx context.Context, userID int64, kind, text 
 	return nil
 }
 
+// RecordReminderMessage keeps the explicit send time so day dedupe matches the scheduler's clock.
+func (s *Store) RecordReminderMessage(ctx context.Context, userID int64, kind, text string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO sent_messages (user_id, kind, text, created_at)
+		VALUES (?, ?, ?, ?)`, userID, kind, text, at)
+	if err != nil {
+		return fmt.Errorf("record reminder message: %w", err)
+	}
+	return nil
+}
+
 // SentMessagesOfUser lists the messages the bot sent to the user, newest first.
 func (s *Store) SentMessagesOfUser(ctx context.Context, userID int64) ([]SentMessage, error) {
 	rows, err := s.db.QueryContext(ctx, `

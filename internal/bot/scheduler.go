@@ -33,6 +33,9 @@ func (b *Bot) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if ex.Status == domain.ExchangeOpen {
+		return b.registrationReminders(ctx, ex, b.now())
+	}
 	if ex.Status != domain.ExchangeDistributed {
 		return nil
 	}

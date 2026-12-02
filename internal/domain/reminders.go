@@ -12,6 +12,9 @@ const (
 	RemindRecipientPickup    ReminderKind = "recipient_pickup"
 	RemindRecipientCodeToday ReminderKind = "recipient_code_today"
 	RemindAdminStuck         ReminderKind = "admin_stuck"
+
+	RemindRegInvite         ReminderKind = "reg_remind_invite"
+	RemindRegNoParticipants ReminderKind = "reg_remind_no_participants"
 )
 
 type PickupState struct {

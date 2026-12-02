@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand"
+	"reflect"
 	"regexp"
 	"testing"
 	"time"
@@ -520,6 +521,66 @@ func openExchange(t *testing.T, st *store.Store) store.Exchange {
 	mustTrue(t, ok, err, "open")
 	ex, _ := st.ExchangeByID(ctx, id)
 	return ex
+}
+
+func TestRegistrationReminderAudiences(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+
+	oldKept := mustUser(t, st, 201)
+	oldReminded := mustUser(t, st, 202)
+	banned := mustUser(t, st, 203)
+	withChild := mustUser(t, st, 204)
+	// users.created_at is a second-precision DATETIME; the gap keeps the old users strictly earlier than ex.CreatedAt.
+	time.Sleep(1200 * time.Millisecond)
+	ex := openExchange(t, st)
+	mustUser(t, st, 205)
+
+	ok, err := st.SetBanned(ctx, banned.ID, true, "test", time.Now())
+	mustTrue(t, ok, err, "ban")
+	if err := st.AddChild(ctx, ex.ID, store.Child{ParentID: withChild.ID, FirstName: "Kid", LastName: "L", Age: 5, Gender: "boy"}); err != nil {
+		t.Fatal(err)
+	}
+	dayStart := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
+	if err := st.RecordReminderMessage(ctx, oldReminded.ID, string(domain.RemindRegInvite), "today", dayStart.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordReminderMessage(ctx, oldKept.ID, string(domain.RemindRegInvite), "yesterday", dayStart.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	tgIDs := func(us []store.User) []int64 {
+		out := make([]int64, len(us))
+		for i, u := range us {
+			out[i] = u.TgID
+		}
+		return out
+	}
+
+	invite, err := st.InviteReminderUsers(ctx, ex.ID, domain.RemindRegInvite, ex.CreatedAt, dayStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tgIDs(invite), []int64{201}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("invite audience = %v, want %v", got, want)
+	}
+
+	lateJoiners, err := st.NoParticipantsReminderUsers(ctx, ex.ID, domain.RemindRegNoParticipants, ex.CreatedAt, dayStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tgIDs(lateJoiners), []int64{205}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("late joiners = %v, want %v", got, want)
+	}
+
+	// A reminder recorded at exactly remindedSince still dedupes (>=).
+	invite, err = st.InviteReminderUsers(ctx, ex.ID, domain.RemindRegInvite, ex.CreatedAt, dayStart.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tgIDs(invite); len(got) != 0 {
+		t.Fatalf("invite audience after same-day reminders = %v, want empty", got)
+	}
 }
 
 func TestSessionRoundTrip(t *testing.T) {

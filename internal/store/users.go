@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/svesialou/kids-gift-exchange-bot/internal/domain"
 )
 
 type User struct {
@@ -146,6 +148,40 @@ func (s *Store) UserStats(ctx context.Context) ([]UserStat, error) {
 			return nil, fmt.Errorf("scan user stat: %w", err)
 		}
 		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
+// InviteReminderUsers lists the non-banned users who joined the bot before the exchange opened
+// and have neither participants in it nor this reminder today.
+func (s *Store) InviteReminderUsers(ctx context.Context, exchangeID int64, kind domain.ReminderKind, openedBefore, remindedSince time.Time) ([]User, error) {
+	return s.reminderAudience(ctx, "u.created_at < ?", openedBefore, exchangeID, kind, remindedSince)
+}
+
+// NoParticipantsReminderUsers lists the same audience, but only users who joined during
+// this exchange's registration (completed the wizard this round).
+func (s *Store) NoParticipantsReminderUsers(ctx context.Context, exchangeID int64, kind domain.ReminderKind, joinedAfter, remindedSince time.Time) ([]User, error) {
+	return s.reminderAudience(ctx, "u.created_at >= ?", joinedAfter, exchangeID, kind, remindedSince)
+}
+
+func (s *Store) reminderAudience(ctx context.Context, joinedCond string, joinedArg any, exchangeID int64, kind domain.ReminderKind, remindedSince time.Time) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT `+userColumns+` FROM users u
+		WHERE u.banned_at IS NULL AND `+joinedCond+`
+		AND NOT EXISTS (SELECT 1 FROM children c WHERE c.exchange_id = ? AND c.parent_user_id = u.id AND c.deleted_at IS NULL)
+		AND NOT EXISTS (SELECT 1 FROM sent_messages m WHERE m.user_id = u.id AND m.kind = ? AND m.created_at >= ?)
+		ORDER BY u.id`, joinedArg, exchangeID, string(kind), remindedSince)
+	if err != nil {
+		return nil, fmt.Errorf("registration reminder users: %w", err)
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan registration reminder user: %w", err)
+		}
+		out = append(out, u)
 	}
 	return out, rows.Err()
 }

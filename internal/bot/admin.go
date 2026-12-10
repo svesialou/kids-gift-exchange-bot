@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -299,6 +301,29 @@ func (b *Bot) AddViolation(ctx context.Context, exchangeID, userID int64, commen
 	}
 	return b.store.AddManualViolation(ctx, exchangeID, userID, comment)
 }
+
+// DownloadFile fetches a Telegram file by id for the admin panel; the caller closes the reader.
+func (b *Bot) DownloadFile(_ context.Context, fileID string) (io.ReadCloser, error) {
+	file, err := b.api.GetFile(tgbotapi.FileConfig{FileID: fileID})
+	if err != nil {
+		return nil, fmt.Errorf("download feedback file: %w", err)
+	}
+	resp, err := http.Get(file.Link(b.api.Token))
+	if err != nil {
+		return nil, fmt.Errorf("download feedback file: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("download feedback file: status %d", resp.StatusCode)
+	}
+	// Close releases the HTTP connection; the read is capped at feedbackFileLimit.
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(resp.Body, feedbackFileLimit), resp.Body}, nil
+}
+
+const feedbackFileLimit = 32 << 20
 
 func (b *Bot) SetViolationDismissed(ctx context.Context, id int64, dismissed bool) error {
 	ok, err := b.store.SetViolationDismissed(ctx, id, dismissed, b.now())

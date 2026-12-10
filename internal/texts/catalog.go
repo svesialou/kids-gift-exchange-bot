@@ -22,6 +22,7 @@ const (
 	groupGiver    = "Дарителю"
 	groupReceiver = "Получателю"
 	groupStatus   = "Статусы подарка"
+	groupFeedback = "Отзывы"
 	groupRemind   = "Напоминания"
 	groupOrg      = "Сообщения организаторов"
 )
@@ -53,6 +54,8 @@ var Catalog = []Def{
 	{Key: "btn.show_code", Group: groupButtons, Title: "Получатель: показать код", Default: "🔑 Показать код", Button: true},
 	{Key: "btn.received", Group: groupButtons, Title: "Получатель: забрал", Default: "✅ Забрал(а)", Button: true},
 	{Key: "btn.bad_code", Group: groupButtons, Title: "Получатель: код не подошёл", Default: "❌ Код не подошёл", Button: true},
+	{Key: "btn.feedback", Group: groupButtons, Title: "Получатель: оставить отзыв", Default: "💌 Оставить отзыв", Button: true},
+	{Key: "btn.feedback_done", Group: groupButtons, Title: "Получатель: завершить отзыв", Default: "✅ Готово", Button: true},
 
 	// Common.
 	{Key: "common.error", Group: groupCommon, Title: "Ошибка", Default: "Что-то пошло не так. Попробуй ещё раз или напиши организатору."},
@@ -172,6 +175,19 @@ var Catalog = []Def{
 	{Key: "status.arrived_code_sent", Group: groupStatus, Title: "В ПВЗ, код отправлен", Default: "ждёт в ПВЗ, код на сегодня отправлен"},
 	{Key: "status.arrived_code_wait", Group: groupStatus, Title: "В ПВЗ, ждут код", Default: "ждёт в ПВЗ, получатель ждёт код"},
 	{Key: "status.received", Group: groupStatus, Title: "Получен", Default: "получен ✅"},
+
+	// Feedback.
+	{Key: "fb.not_received", Group: groupFeedback, Title: "Подарок ещё не получен", Default: "Отзыв можно оставить, когда подарок получен."},
+	{Key: "fb.ask", Group: groupFeedback, Title: "Приглашение оставить отзыв",
+		Default: "Пришли отзыв о подарке для **{child}**: текст, фото или видео — что хочешь. Я сохраню его и передам тому, кто дарил.\n\nМожно прислать несколько сообщений. Когда закончишь, нажми «Готово».",
+		Vars:    []string{"child"}},
+	{Key: "fb.saved", Group: groupFeedback, Title: "Отзыв сохранён", Default: "Сохранено, даритель получил ✅ Можно прислать ещё или нажать «Готово»."},
+	{Key: "fb.done", Group: groupFeedback, Title: "Отзывы завершены", Default: "Спасибо за отзыв! 💌"},
+	{Key: "fb.unsupported", Group: groupFeedback, Title: "Неподдерживаемый тип сообщения", Default: "Пока умею принимать текст, фото и видео. Пришли что-нибудь из этого."},
+	{Key: "fb.too_long", Group: groupFeedback, Title: "Слишком длинный отзыв", Default: "Слишком длинно, сократи до 2000 символов."},
+	{Key: "fb.giver_text", Group: groupFeedback, Title: "Дарителю: текстовый отзыв", Default: "💌 Отзыв о подарке для **{child}**:\n\n{text}", Vars: []string{"child", "text"}},
+	{Key: "fb.giver_photo", Group: groupFeedback, Title: "Дарителю: фото-отзыв", Default: "💌 Фото-отзыв о подарке для **{child}**", Vars: []string{"child"}},
+	{Key: "fb.giver_video", Group: groupFeedback, Title: "Дарителю: видео-отзыв", Default: "💌 Видео-отзыв о подарке для **{child}**", Vars: []string{"child"}},
 
 	// Reminders.
 	{Key: "remind.order", Group: groupRemind, Title: "Дарителю: закажи подарок", Default: "⏰ Напоминание: подарок для **{child}** нужно заказать {order_deadline}.", Vars: []string{"child", "order_deadline"}},

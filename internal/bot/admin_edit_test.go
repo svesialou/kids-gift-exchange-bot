@@ -17,7 +17,7 @@ func TestEditParentUpdatesFamily(t *testing.T) {
 	ctx := context.Background()
 	api, _ := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	if err := st.SaveUser(ctx, store.User{TgID: 100, TgUsername: "parent", FirstName: "Павел", LastName: "Старый", Phone: "+375291112233", PVZAddress: "Минск, старый адрес"}); err != nil {
@@ -67,7 +67,7 @@ func TestEditChildUpdatesChild(t *testing.T) {
 	ctx := context.Background()
 	api, _ := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))
@@ -142,7 +142,7 @@ func TestDeleteChildSoftDeletes(t *testing.T) {
 	ctx := context.Background()
 	api, _ := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))
@@ -183,7 +183,7 @@ func TestDeleteChildBlockedWhenAssigned(t *testing.T) {
 	ctx := context.Background()
 	api, _ := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))
@@ -237,7 +237,7 @@ func TestEditParentPVZChangeNotifiesGivers(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))

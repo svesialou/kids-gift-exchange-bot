@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -44,6 +45,7 @@ type Admin interface {
 	EditParent(ctx context.Context, userID int64, firstName, lastName, phone, pvz string) error
 	EditChild(ctx context.Context, childID int64, firstName, lastName string, age int, gender, wishes string) error
 	DeleteChild(ctx context.Context, childID int64) error
+	DownloadFile(ctx context.Context, fileID string) (io.ReadCloser, error)
 	Texts() *texts.Service
 }
 
@@ -81,6 +83,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/exchanges/{id}/delete", s.auth(s.handleDeleteExchange))
 	mux.Handle("POST /api/violations", s.auth(s.handleAddViolation))
 	mux.Handle("POST /api/violations/{id}/dismiss", s.auth(s.handleDismissViolation))
+	mux.Handle("GET /api/feedback/{id}/media", s.auth(s.handleFeedbackMedia))
+	mux.Handle("POST /api/feedback/{id}/published", s.auth(s.handleFeedbackPublished))
 	mux.Handle("GET /api/texts", s.auth(s.handleTexts))
 	mux.Handle("POST /api/texts/{key}", s.auth(s.handleSetText))
 	mux.Handle("POST /api/texts/{key}/reset", s.auth(s.handleResetText))

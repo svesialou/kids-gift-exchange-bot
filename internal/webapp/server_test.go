@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -82,7 +84,10 @@ func (f *fakeAdmin) DeleteChild(_ context.Context, childID int64) error {
 }
 func (f *fakeAdmin) SetViolationDismissed(context.Context, int64, bool) error  { return nil }
 func (f *fakeAdmin) UpdateSettings(context.Context, int64, bot.Settings) error { return nil }
-func (f *fakeAdmin) Texts() *texts.Service                                     { return f.texts }
+func (f *fakeAdmin) DownloadFile(_ context.Context, _ string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(feedbackMediaBytes)), nil
+}
+func (f *fakeAdmin) Texts() *texts.Service { return f.texts }
 func (f *fakeAdmin) InviteLink(ex store.Exchange) string {
 	return "https://t.me/test_bot?start=" + ex.InviteCode
 }
@@ -404,5 +409,173 @@ func TestEditAdultParticipantPersists(t *testing.T) {
 		FirstName: "Мария", LastName: "Петрова", Age: 30, Gender: "male", Wishes: "книга"}, ExchangeID: exID}
 	if got != want {
 		t.Fatalf("persisted participant mismatch:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+const feedbackMediaBytes = "feedback-media-jpeg-bytes"
+
+func TestFeedbackPanel(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	exID, err := st.CreateExchange(ctx, store.ExchangeSchedule{Title: "Новый год", BudgetMin: 25,
+		OrderDeadline: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), DeliveryDeadline: time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TransitionExchange(ctx, exID, domain.ExchangeOpen, domain.ExchangeDraft); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveUser(ctx, store.User{TgID: 1001, FirstName: "Анна", LastName: "Петрова", Phone: "+375****2233", PVZAddress: "Минск, Победителей 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveUser(ctx, store.User{TgID: 1002, FirstName: "Галина", LastName: "Смирнова", Phone: "+375****3344", PVZAddress: "Минск, Немига 5"}); err != nil {
+		t.Fatal(err)
+	}
+	anna, _ := st.UserByTG(ctx, 1001)
+	galina, _ := st.UserByTG(ctx, 1002)
+	if err := st.AddChild(ctx, exID, store.Child{ParentID: anna.ID, FirstName: "Маша", LastName: "Петрова", Age: 6, Gender: "girl"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddChild(ctx, exID, store.Child{ParentID: galina.ID, FirstName: "Ваня", LastName: "Смирнов", Age: 8, Gender: "boy"}); err != nil {
+		t.Fatal(err)
+	}
+	children, err := st.ExchangeChildren(ctx, exID)
+	if err != nil || len(children) != 2 {
+		t.Fatalf("children: %d %v", len(children), err)
+	}
+	var childID int64
+	for _, c := range children {
+		if c.FirstName == "Маша" {
+			childID = c.ID
+		}
+	}
+	if _, err := st.TransitionExchange(ctx, exID, domain.ExchangeClosed, domain.ExchangeOpen); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Distribute(ctx, exID, func(r []domain.ChildRef) ([]domain.Pair, error) {
+		return domain.Distribute(r, rand.New(rand.NewSource(1)))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.AssignmentsByExchange(ctx, exID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assignmentID int64
+	for _, a := range list {
+		if a.ChildID == childID {
+			assignmentID = a.ID
+			if _, err := st.MarkOrdered(ctx, a.ID, a.Giver.ID, nil, time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := st.MarkReceived(ctx, assignmentID, anna.ID, time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	textRow, err := st.AddFeedback(ctx, exID, assignmentID, store.FeedbackKindText, "Спасибо, было здорово!", "", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	photoRow, err := st.AddFeedback(ctx, exID, assignmentID, store.FeedbackKindPhoto, "фото подарка", "photo-file-1", base.Add(5*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	videoRow, err := st.AddFeedback(ctx, exID, assignmentID, store.FeedbackKindVideo, "", "video-file-1", base.Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.Config{Location: time.UTC, TelegramToken: testToken, AdminIDs: []int64{42}, StuckAfter: 96 * time.Hour}
+	admin := &fakeAdmin{texts: texts.New(st)}
+	srv := httptest.NewServer(New(cfg, st, admin).Handler())
+	defer srv.Close()
+
+	initData := func(userID int64) string {
+		return signInitData(t, testToken, map[string]string{
+			"auth_date": strconv.FormatInt(time.Now().Unix(), 10),
+			"user":      fmt.Sprintf(`{"id":%d}`, userID),
+		})
+	}
+	do := func(method, path, auth, body string) (int, map[string]any) {
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		if auth != "" {
+			req.Header.Set("Authorization", "tma "+auth)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	raw := func(method, path, auth string) (int, http.Header, string) {
+		req, _ := http.NewRequest(method, srv.URL+path, nil)
+		if auth != "" {
+			req.Header.Set("Authorization", "tma "+auth)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, res.Header, string(b)
+	}
+
+	if code, _ := do("GET", fmt.Sprintf("/api/feedback/%d/media", photoRow.ID), "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("no init data: want 401, got %d", code)
+	}
+	if code, _ := do("POST", fmt.Sprintf("/api/feedback/%d/published", photoRow.ID), initData(7), `{"published":true}`); code != http.StatusForbidden {
+		t.Fatalf("not an admin: want 403, got %d", code)
+	}
+
+	code, state := do("GET", fmt.Sprintf("/api/exchanges/%d", exID), initData(42), "")
+	if code != http.StatusOK {
+		t.Fatalf("exchange detail: want 200, got %d %v", code, state)
+	}
+	fb := state["feedback"].([]any)
+	if len(fb) != 3 {
+		t.Fatalf("want 3 feedback entries, got %v", fb)
+	}
+	text, photo, video := fb[0].(map[string]any), fb[1].(map[string]any), fb[2].(map[string]any)
+	if text["kind"] != "text" || text["text"] != "Спасибо, было здорово!" || text["child_name"] != "Маша Петрова" ||
+		text["from_name"] != "Анна Петрова" || text["created_at"] != "2026-12-20T12:00" || text["published"] != false || text["media_url"] != "" {
+		t.Fatalf("text feedback mismatch: %v", text)
+	}
+	if photo["kind"] != "photo" || photo["text"] != "фото подарка" || photo["child_name"] != "Маша Петрова" ||
+		photo["from_name"] != "Анна Петрова" || photo["created_at"] != "2026-12-20T12:05" || photo["published"] != false ||
+		photo["media_url"] != fmt.Sprintf("/api/feedback/%d/media", photoRow.ID) {
+		t.Fatalf("photo feedback mismatch: %v", photo)
+	}
+	if video["kind"] != "video" || video["text"] != "" || video["published"] != false ||
+		video["media_url"] != fmt.Sprintf("/api/feedback/%d/media", videoRow.ID) {
+		t.Fatalf("video feedback mismatch: %v", video)
+	}
+
+	code, body := do("POST", fmt.Sprintf("/api/feedback/%d/published", photoRow.ID), initData(42), `{"published":true}`)
+	if code != http.StatusOK || body["message"] != "Отзыв обновлён." {
+		t.Fatalf("publish: want 200, got %d %v", code, body)
+	}
+	_, state = do("GET", fmt.Sprintf("/api/exchanges/%d", exID), initData(42), "")
+	fb = state["feedback"].([]any)
+	if fb[0].(map[string]any)["published"] != false || fb[1].(map[string]any)["published"] != true || fb[2].(map[string]any)["published"] != false {
+		t.Fatalf("only the photo row must be published: %v", fb)
+	}
+
+	code, header, media := raw("GET", fmt.Sprintf("/api/feedback/%d/media", photoRow.ID), initData(42))
+	if code != http.StatusOK || header.Get("Content-Type") != "image/jpeg" || media != feedbackMediaBytes {
+		t.Fatalf("photo media: want 200 image/jpeg %q, got %d %q %q", feedbackMediaBytes, code, header.Get("Content-Type"), media)
+	}
+	code, _, _ = raw("GET", fmt.Sprintf("/api/feedback/%d/media", textRow.ID), initData(42))
+	if code != http.StatusBadRequest {
+		t.Fatalf("text feedback has no media: want 400, got %d", code)
 	}
 }

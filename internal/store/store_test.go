@@ -509,6 +509,115 @@ func TestSentMessageHistory(t *testing.T) {
 	}
 }
 
+func TestFeedbackLifecycle(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	ex := openExchange(t, st)
+
+	a, b, c := mustUser(t, st, 1), mustUser(t, st, 2), mustUser(t, st, 3)
+	for _, u := range []store.User{a, b, c} {
+		if err := st.AddChild(ctx, ex.ID, store.Child{ParentID: u.ID, FirstName: "Kid", LastName: "L", Age: 5, Gender: "boy"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _ = st.TransitionExchange(ctx, ex.ID, domain.ExchangeClosed, domain.ExchangeOpen)
+	if _, err := st.Distribute(ctx, ex.ID, func(r []domain.ChildRef) ([]domain.Pair, error) {
+		return domain.Distribute(r, rand.New(rand.NewSource(1)))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.AssignmentsByExchange(ctx, ex.ID)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("assignments: %d %v", len(list), err)
+	}
+	ok, err := st.MarkOrdered(ctx, list[0].ID, list[0].Giver.ID, nil, now)
+	mustTrue(t, ok, err, "mark ordered")
+	ok, err = st.MarkReceived(ctx, list[0].ID, list[0].Parent.ID, now)
+	mustTrue(t, ok, err, "mark received")
+
+	parentName := func(as store.Assignment) string { return as.Parent.FirstName + " " + as.Parent.LastName }
+	childName := func(as store.Assignment) string { return as.ChildFirstName + " " + as.ChildLastName }
+
+	textFB, err := st.AddFeedback(ctx, ex.ID, list[0].ID, store.FeedbackKindText, "спасибо, всем в восторге!", "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	photoFB, err := st.AddFeedback(ctx, ex.ID, list[1].ID, store.FeedbackKindPhoto, "", "photo_file_1", now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	videoFB, err := st.AddFeedback(ctx, ex.ID, list[2].ID, store.FeedbackKindVideo, "", "video_file_1", now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantText := store.Feedback{ID: textFB.ID, ExchangeID: ex.ID, AssignmentID: list[0].ID, Kind: store.FeedbackKindText,
+		Text: "спасибо, всем в восторге!", FileID: "", CreatedAt: now, PublishedAt: nil,
+		ChildName: childName(list[0]), ParentName: parentName(list[0])}
+	if textFB != wantText {
+		t.Fatalf("AddFeedback text = %+v, want %+v", textFB, wantText)
+	}
+
+	got, err := st.FeedbackByExchange(ctx, ex.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.Feedback{wantText,
+		{ID: photoFB.ID, ExchangeID: ex.ID, AssignmentID: list[1].ID, Kind: store.FeedbackKindPhoto,
+			Text: "", FileID: "photo_file_1", CreatedAt: now.Add(time.Minute), PublishedAt: nil,
+			ChildName: childName(list[1]), ParentName: parentName(list[1])},
+		{ID: videoFB.ID, ExchangeID: ex.ID, AssignmentID: list[2].ID, Kind: store.FeedbackKindVideo,
+			Text: "", FileID: "video_file_1", CreatedAt: now.Add(2 * time.Minute), PublishedAt: nil,
+			ChildName: childName(list[2]), ParentName: parentName(list[2])}}
+	if len(got) != len(want) {
+		t.Fatalf("FeedbackByExchange: got %d rows, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("FeedbackByExchange[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	byID, err := st.FeedbackByID(ctx, videoFB.ID)
+	if err != nil || byID != want[2] {
+		t.Fatalf("FeedbackByID = %+v, %v, want %+v", byID, err, want[2])
+	}
+	if _, err := st.FeedbackByID(ctx, videoFB.ID+1000); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("FeedbackByID bogus id = %v, want ErrNotFound", err)
+	}
+
+	pubAt := now.Add(3 * time.Minute)
+	if err := st.SetFeedbackPublished(ctx, textFB.ID, true, pubAt); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.FeedbackByID(ctx, textFB.ID); got.PublishedAt == nil || !got.PublishedAt.Equal(pubAt) {
+		t.Fatalf("published time = %v, want %v", got.PublishedAt, pubAt)
+	}
+	if err := st.SetFeedbackPublished(ctx, textFB.ID, false, pubAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.FeedbackByID(ctx, textFB.ID); got.PublishedAt != nil {
+		t.Fatalf("unpublished feedback keeps published_at: %v", got.PublishedAt)
+	}
+	if err := st.SetFeedbackPublished(ctx, videoFB.ID+1000, true, pubAt); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("publish bogus id = %v, want ErrNotFound", err)
+	}
+
+	if _, err := st.AddFeedback(ctx, ex.ID, list[0].ID, store.FeedbackKind("audio"), "", "f", now); err == nil {
+		t.Fatal("unknown kind must be rejected")
+	}
+	if _, err := st.AddFeedback(ctx, ex.ID, list[0].ID, store.FeedbackKindText, "", "", now); err == nil {
+		t.Fatal("text feedback with empty text must be rejected")
+	}
+	if _, err := st.AddFeedback(ctx, ex.ID, list[0].ID, store.FeedbackKindText, "текст", "file", now); err == nil {
+		t.Fatal("text feedback with a file must be rejected")
+	}
+	if _, err := st.AddFeedback(ctx, ex.ID, list[0].ID, store.FeedbackKindPhoto, "", "", now); err == nil {
+		t.Fatal("photo feedback without a file must be rejected")
+	}
+}
+
 func openExchange(t *testing.T, st *store.Store) store.Exchange {
 	t.Helper()
 	ctx := context.Background()

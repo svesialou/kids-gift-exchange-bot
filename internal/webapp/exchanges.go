@@ -109,6 +109,7 @@ type exchangeDetailJSON struct {
 	Families    []familyJSON     `json:"families"`
 	Assignments []assignmentJSON `json:"assignments"`
 	Violations  []violationJSON  `json:"violations"`
+	Feedback    []feedbackJSON   `json:"feedback"`
 
 	Invite     string                  `json:"invite"`
 	Preview    bot.DistributionPreview `json:"preview"`
@@ -292,6 +293,15 @@ func (s *Server) buildExchange(ctx context.Context, ex store.Exchange) (exchange
 	out.Assignments = []assignmentJSON{}
 	for _, a := range assignments {
 		out.Assignments = append(out.Assignments, s.assignmentToJSON(a, now))
+	}
+
+	feedback, err := s.store.FeedbackByExchange(ctx, ex.ID)
+	if err != nil {
+		return out, err
+	}
+	out.Feedback = []feedbackJSON{}
+	for _, f := range feedback {
+		out.Feedback = append(out.Feedback, s.feedbackToJSON(f))
 	}
 
 	out.Invite = s.admin.InviteLink(ex)

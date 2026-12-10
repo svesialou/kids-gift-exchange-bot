@@ -33,7 +33,7 @@ func TestOnStartRegistersOnlyWithExchangeInviteLink(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))
@@ -116,7 +116,7 @@ func TestRegistrationAsksIfUserJoinsAsParticipant(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	id, err := b.NewExchange(ctx, testSettings("Новый год"))
@@ -195,7 +195,7 @@ func TestCancelWordDuringStepIsFlowInput(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	_, invite := openExchangeForRegistration(t, b, st, ctx)
@@ -229,7 +229,7 @@ func TestCancelCommandClearsStepSession(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	_, invite := openExchangeForRegistration(t, b, st, ctx)
@@ -263,7 +263,7 @@ func TestStepKeyboardsHaveNoCancelButton(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	_, invite := openExchangeForRegistration(t, b, st, ctx)

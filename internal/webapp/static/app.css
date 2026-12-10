@@ -112,6 +112,9 @@ a { color: var(--link); text-decoration: none; }
 
 .empty { text-align: center; color: var(--hint); padding: 32px 0; }
 
+.feedback-text { white-space: pre-wrap; }
+.feedback-media { max-width: 100%; display: block; border-radius: 8px; }
+
 .toast {
   position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 5;
   padding: 12px 14px; border-radius: 10px; background: var(--text); color: var(--bg);

@@ -74,7 +74,7 @@ func TestDeleteExchangeMessagesAndBans(t *testing.T) {
 	ctx := context.Background()
 	api, tg := newFakeTelegram(t)
 	b := New(api, st, config.Config{Location: time.UTC, AdminIDs: []int64{900}})
-	clock := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := time.Now().UTC().Add(-2 * time.Hour)
 	b.now = func() time.Time { return clock }
 
 	if ex, _ := st.ActiveExchange(ctx); ex.ID != 0 || ex.Status != domain.ExchangeNone {
@@ -158,10 +158,11 @@ func TestDeleteExchangeMessagesAndBans(t *testing.T) {
 	}
 }
 
-// testSettings has a registration window around 2026-11-26 12:00 UTC.
+// testSettings has a registration window relative to now, so the registration window is always in the future.
 func testSettings(title string) Settings {
-	opens := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-	closes := time.Date(2026, 12, 5, 20, 0, 0, 0, time.UTC)
+	now := time.Now().UTC()
+	opens := now.Add(-24 * time.Hour)
+	closes := now.Add(240 * time.Hour)
 	return Settings{Title: title, BudgetMin: 25, RegistrationOpensAt: &opens, RegistrationClosesAt: &closes,
-		OrderDeadline: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), DeliveryBy: time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)}
+		OrderDeadline: now.Add(312 * time.Hour), DeliveryBy: now.Add(600 * time.Hour)}
 }

@@ -27,7 +27,7 @@ const GIFT_FILTERS = [
   ["ordered", "Отправлено"], ["arrived", "В ПВЗ"], ["received", "Получено"],
 ];
 
-const EXCHANGE_SECTIONS = [["overview", "Обзор"], ["families", "Семьи"], ["gifts", "Подарки"], ["violations", "Нарушения"]];
+const EXCHANGE_SECTIONS = [["overview", "Обзор"], ["families", "Семьи"], ["gifts", "Подарки"], ["feedback", "Отзывы"], ["violations", "Нарушения"]];
 
 const PEOPLE_FILTERS = [["all", "Все"], ["flag", "🚩 С нарушениями"], ["banned", "Заблокированы"]];
 
@@ -313,7 +313,7 @@ function renderExchange() {
       onclick: () => { view.sub = key; ui.query = ""; render(); },
     }, label + (key in counts ? " " + counts[key] : ""))));
 
-  const body = { overview: renderOverview, families: renderFamilies, gifts: renderGifts, violations: renderViolations }[view.sub]();
+  const body = { overview: renderOverview, families: renderFamilies, gifts: renderGifts, feedback: renderFeedback, violations: renderViolations }[view.sub]();
   return [subtabs, ...body];
 }
 
@@ -817,6 +817,29 @@ function renderViolations() {
       ? "Нарушений нет 🎉" : "Нарушения появятся после срока отправки подарков"));
   }
   return out.concat(d.violations.map((v) => violationCard(v, false)));
+}
+
+function renderFeedback() {
+  const d = data.exchange;
+  if (!d.feedback.length) return [empty("Отзывов пока нет.")];
+  return d.feedback.map(feedbackCard);
+}
+
+function feedbackCard(f) {
+  return card(
+    h("div", { class: "row" },
+      h("h3", null, f.child_name),
+      h("span", { class: "spacer" }),
+      h("button", {
+        class: "btn small" + (f.published ? "" : " secondary"), type: "button",
+        onclick: (ev) => run(`/api/feedback/${f.id}/published`, { published: !f.published }, null, ev.currentTarget),
+      }, f.published ? "Опубликован" : "Опубликовать"),
+    ),
+    h("div", { class: "muted" }, `от ${f.from_name} · ${fmtLocal(f.created_at)}`),
+    f.text ? h("div", { class: "line feedback-text" }, f.text) : null,
+    f.kind === "photo" ? h("img", { src: f.media_url, alt: f.child_name, class: "feedback-media" }) : null,
+    f.kind === "video" ? h("video", { src: f.media_url, controls: true, preload: "metadata", class: "feedback-media" }) : null,
+  );
 }
 
 // ---------- people ----------

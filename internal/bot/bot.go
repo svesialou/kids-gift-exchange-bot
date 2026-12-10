@@ -162,6 +162,8 @@ func (b *Bot) handleState(ctx context.Context, msg *tgbotapi.Message, sess store
 		return b.handleOrderDate(ctx, msg, sess)
 	case sess.State == stateCode:
 		return b.handleCodeInput(ctx, msg, sess)
+	case sess.State == stateFeedback:
+		return b.handleFeedbackStep(ctx, msg, sess)
 	}
 	return b.cancel(ctx, msg.From.ID)
 }
@@ -225,6 +227,8 @@ func (b *Bot) handleCallback(ctx context.Context, cq *tgbotapi.CallbackQuery) er
 		return b.requestCode(ctx, user, id, true)
 	case "got":
 		return b.markReceived(ctx, user, id)
+	case "fb":
+		return b.startFeedback(ctx, user, id)
 	}
 	return nil
 }
@@ -312,6 +316,18 @@ func (b *Bot) sendPhoto(chatID int64, fileID, caption string, markup any) {
 	}
 	if _, err := b.api.Send(msg); err != nil {
 		slog.Warn("send photo failed", "chat_id", chatID, "error", err)
+	}
+}
+
+func (b *Bot) sendVideo(chatID int64, fileID, caption string, markup any) {
+	msg := tgbotapi.NewVideo(chatID, tgbotapi.FileID(fileID))
+	msg.Caption = caption
+	msg.ParseMode = tgbotapi.ModeHTML
+	if markup != nil {
+		msg.ReplyMarkup = markup
+	}
+	if _, err := b.api.Send(msg); err != nil {
+		slog.Warn("send video failed", "chat_id", chatID, "error", err)
 	}
 }
 

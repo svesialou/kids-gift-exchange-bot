@@ -17,6 +17,12 @@ import (
 const (
 	stateOrderDate = "order_date"
 	stateCode      = "code"
+	stateFeedback  = "feedback"
+)
+
+const (
+	maxFeedbackCaptionRunes = 1024
+	maxFeedbackTextRunes    = 2000
 )
 
 func (b *Bot) distributedExchange(ctx context.Context, tgID int64) (store.Exchange, bool, error) {
@@ -298,6 +304,8 @@ func (b *Bot) showRecipientCards(ctx context.Context, user store.User) error {
 			} else {
 				markup = inlineButtons(button(b.label("btn.going"), "pick", a.ID))
 			}
+		} else if a.Status == domain.AssignmentReceived {
+			markup = inlineButtons(button(b.label("btn.feedback"), "fb", a.ID))
 		}
 		b.send(user.TgID, text, markup)
 	}
@@ -367,9 +375,85 @@ func (b *Bot) markReceived(ctx context.Context, user store.User, id int64) error
 		b.send(user.TgID, b.tx("recv.mark_failed"), nil)
 		return nil
 	}
-	b.send(user.TgID, b.tx("recv.thanks", "child", a.ChildFirstName), nil)
+	b.send(user.TgID, b.tx("recv.thanks", "child", a.ChildFirstName),
+		inlineButtons(button(b.label("btn.feedback"), "fb", a.ID)))
 	b.send(a.Giver.TgID, b.tx("give.thanks", "child", a.ChildFirstName), nil)
 	return b.notifyIfAllReceived(ctx)
+}
+
+func (b *Bot) startFeedback(ctx context.Context, user store.User, id int64) error {
+	a, ok, err := b.recipientAssignment(ctx, user, id)
+	if err != nil || !ok {
+		return err
+	}
+	if a.Status != domain.AssignmentReceived {
+		b.send(user.TgID, b.tx("fb.not_received"), nil)
+		return nil
+	}
+	sess := store.Session{State: stateFeedback, Data: map[string]string{"aid": strconv.FormatInt(id, 10)}}
+	if err := b.store.SaveSession(ctx, user.TgID, sess); err != nil {
+		return err
+	}
+	b.send(user.TgID, b.tx("fb.ask", "child", a.ChildFirstName), b.stepKeyboard(b.label("btn.feedback_done"), b.label("btn.cancel")))
+	return nil
+}
+
+func (b *Bot) handleFeedbackStep(ctx context.Context, msg *tgbotapi.Message, sess store.Session) error {
+	tgID := msg.From.ID
+	text := strings.TrimSpace(msg.Text)
+	if text == b.label("btn.feedback_done") {
+		if err := b.store.SaveSession(ctx, tgID, store.Session{}); err != nil {
+			return err
+		}
+		return b.showMenu(ctx, tgID, b.tx("fb.done"))
+	}
+	if text == b.label("btn.cancel") {
+		return b.cancel(ctx, tgID)
+	}
+
+	id, _ := strconv.ParseInt(sess.Data["aid"], 10, 64)
+	a, err := b.store.Assignment(ctx, id)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && a.Status != domain.AssignmentReceived) {
+		if err := b.store.SaveSession(ctx, tgID, store.Session{}); err != nil {
+			return err
+		}
+		b.send(tgID, b.tx("fb.not_received"), nil)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case len(msg.Photo) > 0:
+		fileID := feedbackPhotoFileID(msg.Photo)
+		caption := strings.TrimSpace(msg.Caption)
+		if _, err := b.store.AddFeedback(ctx, a.ExchangeID, a.ID, store.FeedbackKindPhoto, caption, fileID, b.now()); err != nil {
+			return err
+		}
+		b.sendPhoto(a.Giver.TgID, fileID, combineCaption(b.tx("fb.giver_photo", "child", a.ChildFirstName), caption), nil)
+	case msg.Video != nil:
+		fileID := msg.Video.FileID
+		caption := strings.TrimSpace(msg.Caption)
+		if _, err := b.store.AddFeedback(ctx, a.ExchangeID, a.ID, store.FeedbackKindVideo, caption, fileID, b.now()); err != nil {
+			return err
+		}
+		b.sendVideo(a.Giver.TgID, fileID, combineCaption(b.tx("fb.giver_video", "child", a.ChildFirstName), caption), nil)
+	case text != "":
+		if feedbackTextTooLong(text) {
+			b.send(tgID, b.tx("fb.too_long"), nil)
+			return nil
+		}
+		if _, err := b.store.AddFeedback(ctx, a.ExchangeID, a.ID, store.FeedbackKindText, text, "", b.now()); err != nil {
+			return err
+		}
+		b.send(a.Giver.TgID, b.tx("fb.giver_text", "child", a.ChildFirstName, "text", text), nil)
+	default:
+		b.send(tgID, b.tx("fb.unsupported"), nil)
+		return nil
+	}
+	b.send(tgID, b.tx("fb.saved"), nil)
+	return nil
 }
 
 func (b *Bot) notifyIfAllReceived(ctx context.Context) error {
@@ -405,4 +489,29 @@ func parseDayMonth(s string, now time.Time) (time.Time, bool) {
 		date = date.AddDate(1, 0, 0)
 	}
 	return date, true
+}
+
+// feedbackPhotoFileID returns the largest photo size, which Telegram puts last.
+func feedbackPhotoFileID(photos []tgbotapi.PhotoSize) string {
+	if len(photos) == 0 {
+		return ""
+	}
+	return photos[len(photos)-1].FileID
+}
+
+// combineCaption appends the participant caption to the header unless the result would exceed Telegram's caption limit.
+func combineCaption(header, caption string) string {
+	caption = strings.TrimSpace(caption)
+	if caption == "" {
+		return header
+	}
+	combined := header + "\n\n" + caption
+	if utf8.RuneCountInString(combined) > maxFeedbackCaptionRunes {
+		return header
+	}
+	return combined
+}
+
+func feedbackTextTooLong(text string) bool {
+	return utf8.RuneCountInString(text) > maxFeedbackTextRunes
 }
